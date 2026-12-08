@@ -25,6 +25,7 @@ namespace IslandOutposts.Game
         public int Id { get; }
         public string Name { get; }
         public ZoneKind Kind { get; }
+        public int Reinforcement => Kind == ZoneKind.Barracks ? 2 : 1;
         public int DetachmentSize => Troops / 2;
         public Player Owner { get; internal set; }
         public int Troops { get; internal set; }
@@ -37,6 +38,7 @@ namespace IslandOutposts.Game
             Map = map ?? Maps.Archipelago;
             Forts = Array.AsReadOnly(Map.Sites.Select((site, id) =>
                 new Fort(id, site)).ToArray());
+            ReinforceCurrentPlayer();
         }
 
         public GameMap Map { get; }
@@ -117,6 +119,13 @@ namespace IslandOutposts.Game
             Player opponent = CurrentPlayer == Player.Blue ? Player.Coral : Player.Blue;
             CurrentPlayer = opponent;
             TurnNumber++;
+            ReinforceCurrentPlayer();
+        }
+
+        private void ReinforceCurrentPlayer()
+        {
+            foreach (Fort fort in Forts.Where(fort => fort.Owner == CurrentPlayer))
+                fort.Troops += fort.Reinforcement;
         }
     }
 }
