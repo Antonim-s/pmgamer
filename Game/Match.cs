@@ -27,7 +27,7 @@ namespace IslandOutposts.Game
         public ZoneKind Kind { get; }
         public int Reinforcement => Kind == ZoneKind.Barracks ? 2 : 1;
         public int DefenseBonus => Kind == ZoneKind.Fortress ? 2 : 0;
-        public int DetachmentSize => Troops / 2;
+        public int DetachmentSize => Kind == ZoneKind.Harbor ? Troops : Troops / 2;
         public Player Owner { get; internal set; }
         public int Troops { get; internal set; }
     }
@@ -66,7 +66,9 @@ namespace IslandOutposts.Game
             if (source.Owner != CurrentPlayer)
                 return "Отряд можно отправить со своей базы.";
             if (source.DetachmentSize == 0)
-                return $"{source.Name}: для отправки нужно хотя бы два бойца.";
+                return source.Kind == ZoneKind.Harbor
+                    ? $"{source.Name}: в порту пока нет бойцов."
+                    : $"{source.Name}: для отправки нужно хотя бы два бойца.";
 
             return null;
         }
