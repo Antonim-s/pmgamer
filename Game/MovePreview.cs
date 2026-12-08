@@ -1,3 +1,5 @@
+using System;
+
 namespace IslandOutposts.Game
 {
     internal sealed class MovePreview
@@ -20,9 +22,10 @@ namespace IslandOutposts.Game
             int sent = source.DetachmentSize;
             if (target.Owner == source.Owner)
                 return new MovePreview(sent, source.Owner, target.Troops + sent, "подкрепление");
-            return sent > target.Troops
-                ? new MovePreview(sent, source.Owner, sent - target.Troops, "захват")
-                : new MovePreview(sent, target.Owner, target.Troops - sent, "оборона устояла");
+            int attack = Math.Max(0, sent - target.DefenseBonus);
+            return attack > target.Troops
+                ? new MovePreview(sent, source.Owner, attack - target.Troops, "захват")
+                : new MovePreview(sent, target.Owner, target.Troops - attack, "оборона устояла");
         }
     }
 }
