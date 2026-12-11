@@ -34,6 +34,8 @@ namespace IslandOutposts.Game
 
     internal sealed class Match
     {
+        public const int TurnLimit = 40;
+
         public Match(GameMap? map = null)
         {
             Map = map ?? Maps.Archipelago;
@@ -46,6 +48,8 @@ namespace IslandOutposts.Game
         public IReadOnlyList<Fort> Forts { get; }
         public Player CurrentPlayer { get; private set; } = Player.Blue;
         public int TurnNumber { get; private set; } = 1;
+        public bool IsFinished { get; private set; }
+        public Player? Winner { get; private set; }
 
         public static string PlayerName(Player player)
         {
@@ -57,8 +61,15 @@ namespace IslandOutposts.Game
             }
         }
 
+        public int CountForts(Player player)
+        {
+            return Forts.Count(fort => fort.Owner == player);
+        }
+
         public string? GetSelectionError(int sourceId)
         {
+            if (IsFinished)
+                return "Партия уже завершена. Можно начать новую.";
             if (sourceId < 0 || sourceId >= Forts.Count)
                 return "Выберите базу на карте.";
 
@@ -112,6 +123,12 @@ namespace IslandOutposts.Game
 
         public bool TryPass(out string message)
         {
+            if (IsFinished)
+            {
+                message = "Партия уже завершена. Можно начать новую.";
+                return false;
+            }
+
             message = $"{PlayerName(CurrentPlayer)} пропустили ход.";
             AdvanceTurn();
             return true;
@@ -120,6 +137,23 @@ namespace IslandOutposts.Game
         private void AdvanceTurn()
         {
             Player opponent = CurrentPlayer == Player.Blue ? Player.Coral : Player.Blue;
+            if (CountForts(opponent) == 0)
+            {
+                Winner = CurrentPlayer;
+                IsFinished = true;
+                return;
+            }
+
+            if (TurnNumber == TurnLimit)
+            {
+                int blue = CountForts(Player.Blue);
+                int coral = CountForts(Player.Coral);
+                if (blue != coral)
+                    Winner = blue > coral ? Player.Blue : Player.Coral;
+                IsFinished = true;
+                return;
+            }
+
             CurrentPlayer = opponent;
             TurnNumber++;
             ReinforceCurrentPlayer();

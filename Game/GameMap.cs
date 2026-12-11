@@ -39,7 +39,19 @@ namespace IslandOutposts.Game
             Name = name;
             Description = description;
             Sites = Array.AsReadOnly(sites);
-            Routes = Array.AsReadOnly(routes);
+            var connections = routes.ToList();
+            int[] beacons = Enumerable.Range(0, sites.Length)
+                .Where(id => sites[id].Kind == ZoneKind.Beacon).ToArray();
+            for (int i = 0; i < beacons.Length; i++)
+            {
+                for (int j = i + 1; j < beacons.Length; j++)
+                {
+                    int from = beacons[i], to = beacons[j];
+                    if (!connections.Contains((from, to)) && !connections.Contains((to, from)))
+                        connections.Add((from, to));
+                }
+            }
+            Routes = connections.AsReadOnly();
         }
 
         public string Name { get; }
