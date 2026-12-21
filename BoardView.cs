@@ -41,8 +41,8 @@ namespace IslandOutposts
             foreach (var route in map.Routes)
                 g.DrawLine(routePen, map.Sites[route.First].Position, map.Sites[route.Second].Position);
 
-            using var numberFont = new Font("Segoe UI", 13, FontStyle.Bold);
-            using var nameFont = new Font("Segoe UI", 10);
+            using var numberFont = new Font("Segoe UI", 17, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var nameFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
             using var labelBrush = new SolidBrush(UiTheme.Ink);
             using var numberBrush = new SolidBrush(UiTheme.Background);
             using var center = new StringFormat {
