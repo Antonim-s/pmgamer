@@ -5,5 +5,11 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>8.0</LangVersion>
     <Nullable>enable</Nullable>
+    <AssemblyTitle>Островные форпосты</AssemblyTitle>
+    <Product>Островные форпосты</Product>
+    <Description>Пошаговая игра для двух игроков</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Checks\**\*.cs" />
+  </ItemGroup>
 </Project>
