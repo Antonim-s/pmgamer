@@ -16,7 +16,23 @@ namespace IslandOutposts
             var layout = UiTheme.CreateTable(1, 2, UiTheme.Surface);
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.Controls.Add(UiTheme.CreateLabel(20, UiTheme.Ink, FontStyle.Bold, "  Архипелаг"), 0, 0);
+            var maps = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                DisplayMember = nameof(GameMap.Name),
+                Anchor = AnchorStyles.Left,
+                Width = 190,
+                Margin = new Padding(12, 0, 0, 0)
+            };
+            foreach (GameMap map in Maps.All)
+                maps.Items.Add(map);
+            maps.SelectedItem = Maps.Archipelago;
+            maps.SelectedIndexChanged += (_, __) =>
+            {
+                if (maps.SelectedItem is GameMap map)
+                    board.ShowMap(map);
+            };
+            layout.Controls.Add(maps, 0, 0);
             layout.Controls.Add(board, 0, 1);
             Controls.Add(layout);
         }
