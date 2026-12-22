@@ -5,6 +5,7 @@ using System.Drawing.Text;
 using System.Linq;
 using System.Windows.Forms;
 using IslandOutposts.Game;
+using IslandOutposts.Network;
 
 namespace IslandOutposts
 {
@@ -27,7 +28,7 @@ namespace IslandOutposts
         private readonly Font nameFont = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
         private readonly Font effectFont = new Font("Segoe UI", 13, FontStyle.Regular, GraphicsUnit.Pixel);
         private readonly Font legendFont = new Font("Segoe UI", 15, FontStyle.Regular, GraphicsUnit.Pixel);
-        private Match? match;
+        private PlayerView? view;
         private int? selectedFort;
         private int hoveredFort = -1;
 
@@ -43,13 +44,13 @@ namespace IslandOutposts
         public event Action? HoverChanged;
         public int HoveredFort => hoveredFort;
 
-        public void SetState(Match newMatch, int? newSelection)
+        public void SetState(PlayerView newView, int? newSelection)
         {
-            if (match != newMatch)
+            if (view?.MapName != newView.MapName || newView.Find(hoveredFort) == null)
                 hoveredFort = -1;
-            match = newMatch;
+            view = newView;
             selectedFort = newSelection;
-            Cursor = !match.IsFinished && hoveredFort >= 0 ? Cursors.Hand : Cursors.Default;
+            Cursor = !view.IsFinished && hoveredFort >= 0 ? Cursors.Hand : Cursors.Default;
             Invalidate();
         }
 
@@ -81,10 +82,10 @@ namespace IslandOutposts
             graphics.TranslateTransform(left, top);
             graphics.ScaleTransform(scale, scale);
             DrawGrid(graphics);
-            if (match != null)
+            if (view != null)
             {
-                DrawRoutes(graphics, match);
-                foreach (Fort fort in match.Forts)
+                DrawRoutes(graphics, view);
+                foreach (Fort fort in view.Forts)
                     DrawFort(graphics, fort);
             }
             DrawMapLabels(graphics);
@@ -111,18 +112,20 @@ namespace IslandOutposts
 
         private void DrawMapLabels(Graphics graphics)
         {
-            if (match == null)
+            if (view == null)
                 return;
             using (var ink = new SolidBrush(Pale))
             {
-                graphics.DrawString(match.Map.Name, headingFont, ink, 28, 13);
-                graphics.DrawString(match.Map.Description, legendFont, ink, 30, 52);
+                graphics.DrawString(view.MapName, headingFont, ink, 28, 13);
+                string description = view.Fog ? "Разведка показывает свои базы и соседей в одном переходе." :
+                    Maps.All.First(map => map.Name == view.MapName).Description;
+                graphics.DrawString(description, legendFont, ink, 30, 52);
             }
 
             DrawLegendItem(graphics, "Синие", Blue, 33);
             DrawLegendItem(graphics, "Коралловые", Coral, 133);
             DrawLegendItem(graphics, "Нейтральные", Neutral, 272);
-            if (match.Map.Sites.Count(site => site.Kind == ZoneKind.Beacon) > 1)
+            if (view.Forts.Count(fort => fort.Kind == ZoneKind.Beacon) > 1)
             {
                 using (var signal = new Pen(Sand, 2) { DashStyle = DashStyle.DashDot })
                 using (var ink = new SolidBrush(Pale))
@@ -143,18 +146,19 @@ namespace IslandOutposts
             }
         }
 
-        private void DrawRoutes(Graphics graphics, Match currentMatch)
+        private void DrawRoutes(Graphics graphics, PlayerView currentView)
         {
-            Color active = TeamColor(currentMatch.CurrentPlayer);
+            Color active = TeamColor(currentView.CurrentPlayer);
             using (var route = new Pen(Color.FromArgb(125, 160, 163), 1.5f) { DashPattern = new[] { 4f, 4f } })
             using (var beacon = new Pen(Sand, 1.8f) { DashStyle = DashStyle.DashDot })
             using (var available = new Pen(Color.FromArgb(185, active), 2.6f))
             using (var pointed = new Pen(active, 4f))
             {
-                foreach ((int first, int second) in currentMatch.Map.Routes)
+                foreach (Lane lane in currentView.Routes)
                 {
-                    Site origin = currentMatch.Map.Sites[first];
-                    Site target = currentMatch.Map.Sites[second];
+                    int first = lane.A, second = lane.B;
+                    Fort origin = currentView.Find(first)!;
+                    Fort target = currentView.Find(second)!;
                     bool betweenBeacons = origin.Kind == ZoneKind.Beacon && target.Kind == ZoneKind.Beacon;
                     Pen pen = betweenBeacons ? beacon : route;
                     if (selectedFort == first || selectedFort == second)
@@ -177,11 +181,11 @@ namespace IslandOutposts
 
         private void DrawFort(Graphics graphics, Fort fort)
         {
-            PointF center = match!.Map.Sites[fort.Id].Position;
+            PointF center = fort.Position;
             Color color = TeamColor(fort.Owner);
             bool isSelected = selectedFort == fort.Id;
-            bool isDestination = selectedFort.HasValue && match.Map.AreConnected(selectedFort.Value, fort.Id);
-            bool isHovered = hoveredFort == fort.Id && match?.IsFinished == false;
+            bool isDestination = selectedFort.HasValue && view!.AreConnected(selectedFort.Value, fort.Id);
+            bool isHovered = hoveredFort == fort.Id && view?.IsFinished == false;
 
             using (var contour = new Pen(Color.FromArgb(103, Waterline), 1.2f))
             using (var coast = new Pen(Color.FromArgb(171, Waterline), 1.3f))
@@ -195,7 +199,7 @@ namespace IslandOutposts
 
             if (isSelected || isDestination || isHovered)
             {
-                Color highlight = isSelected || isHovered ? Pale : Color.FromArgb(173, TeamColor(match!.CurrentPlayer));
+                Color highlight = isSelected || isHovered ? Pale : Color.FromArgb(173, TeamColor(view!.CurrentPlayer));
                 using (var ring = new Pen(highlight, isSelected ? 2.5f : 1.5f))
                     graphics.DrawEllipse(ring, Around(center, 29));
             }
@@ -261,14 +265,15 @@ namespace IslandOutposts
         private int HitTest(Point pointer)
         {
             (float scale, float left, float top) = GetMapTransform();
-            if (scale <= 0 || match == null)
+            if (scale <= 0 || view == null)
                 return -1;
 
             float x = (pointer.X - left) / scale;
             float y = (pointer.Y - top) / scale;
-            for (int id = 0; id < match.Map.Sites.Count; id++)
+            foreach (Fort target in view.Forts)
             {
-                PointF fort = match.Map.Sites[id].Position;
+                int id = target.Id;
+                PointF fort = target.Position;
                 float dx = x - fort.X;
                 float dy = y - fort.Y;
                 bool hitsBadge = dx * dx + dy * dy <= HitRadius * HitRadius;
@@ -276,7 +281,6 @@ namespace IslandOutposts
                     return id;
                 if (dy < 34 || dy > 75)
                     continue;
-                Fort target = match.Forts[id];
                 string marker = ZoneText.Describe(target.Kind).Marker;
                 if (LabelBounds(fort, target.Name, nameFont, 34, 22).Contains(x, y) ||
                     (marker.Length > 0 && LabelBounds(fort, marker, effectFont, 56, 19).Contains(x, y)))
@@ -288,7 +292,7 @@ namespace IslandOutposts
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            UpdateHover(match?.IsFinished == false ? HitTest(e.Location) : -1);
+            UpdateHover(view?.IsFinished == false ? HitTest(e.Location) : -1);
         }
 
         protected override void OnMouseLeave(EventArgs e)
