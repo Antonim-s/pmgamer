@@ -5,11 +5,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>8.0</LangVersion>
     <Nullable>enable</Nullable>
+    <Version>1.1.0</Version>
     <AssemblyTitle>Островные форпосты</AssemblyTitle>
     <Product>Островные форпосты</Product>
     <Description>Пошаговая игра для двух игроков</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
     <Compile Remove="Checks\**\*.cs" />
   </ItemGroup>
 </Project>

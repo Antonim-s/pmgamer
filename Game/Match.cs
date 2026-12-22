@@ -1,6 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Drawing;
+using System.Runtime.Serialization;
 
 namespace IslandOutposts.Game
 {
@@ -11,25 +13,33 @@ namespace IslandOutposts.Game
         Coral
     }
 
+    [DataContract]
     internal sealed class Fort
     {
         public Fort(int id, Site site)
         {
             Id = id;
             Name = site.Name;
+            X = (int)site.Position.X;
+            Y = (int)site.Position.Y;
             Kind = site.Kind;
             Owner = site.StartingOwner;
             Troops = site.StartingTroops;
         }
 
-        public int Id { get; }
-        public string Name { get; }
-        public ZoneKind Kind { get; }
+        [DataMember(Name = "id", IsRequired = true)] public int Id { get; private set; }
+        [DataMember(Name = "name", IsRequired = true)] public string Name { get; private set; }
+        [DataMember(Name = "kind", IsRequired = true)] public ZoneKind Kind { get; private set; }
+        [DataMember(Name = "x", IsRequired = true)] public int X { get; private set; }
+        [DataMember(Name = "y", IsRequired = true)] public int Y { get; private set; }
+        public PointF Position => new PointF(X, Y);
         public int Reinforcement => Kind == ZoneKind.Barracks ? 2 : 1;
         public int DefenseBonus => Kind == ZoneKind.Fortress ? 2 : 0;
         public int DetachmentSize => Kind == ZoneKind.Harbor ? Troops : Troops / 2;
-        public Player Owner { get; internal set; }
-        public int Troops { get; internal set; }
+        [DataMember(Name = "owner", IsRequired = true)] public Player Owner { get; internal set; }
+        [DataMember(Name = "troops", IsRequired = true)] public int Troops { get; internal set; }
+
+        internal Fort Copy() => (Fort)MemberwiseClone();
     }
 
     internal sealed class Match
