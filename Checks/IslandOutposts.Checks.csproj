@@ -9,5 +9,6 @@
     <Compile Include="..\Game\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Runtime.Serialization" />
+    <Compile Include="..\Network\*.cs" Link="Network\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

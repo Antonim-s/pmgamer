@@ -6,15 +6,23 @@ namespace IslandOutposts.Checks
 {
     internal static class Program
     {
-        private static int Main()
+        private static int Main(string[] args)
         {
             try
             {
+                if (args.Length == 4 && (args[0] == "--socket-peer" || args[0] == "--stream-peer"))
+                {
+                    SocketChecks.GuestProcess(int.Parse(args[1]), args[2], args[3] == "1", args[0] == "--stream-peer").GetAwaiter().GetResult();
+                    return 0;
+                }
                 Reinforcements();
                 Harbor();
                 Fortress();
                 BeaconAndInvalidMoves();
                 Endings();
+                MapChecks.Run();
+                VisibilityChecks.Run();
+                SocketChecks.RunAsync(args.Length == 1 && args[0] == "--stdio").GetAwaiter().GetResult();
                 Console.WriteLine("Все проверки пройдены.");
                 return 0;
             }
