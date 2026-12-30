@@ -111,7 +111,8 @@ namespace IslandOutposts.Network
             try
             {
                 if (!Connected) return;
-                string? why = authority!.Apply(side, command);
+                string? why = await Task.Run(() => authority!.Apply(side, command));
+                if (!Connected) return;
                 if (why != null)
                 {
                     if (side == Player.Blue)

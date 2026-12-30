@@ -11,6 +11,7 @@
     <Description>Пошаговая игра для двух игроков</Description>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ReactiveUI" Version="19.5.72" />
     <Reference Include="System.Runtime.Serialization" />
     <Compile Remove="Checks\**\*.cs" />
   </ItemGroup>
