@@ -55,7 +55,9 @@ namespace IslandOutposts.ViewModels
         {
             selected = null;
             hovered = -1;
-            this.RaisePropertyChanged(string.Empty);
+            foreach (string property in new[] { nameof(View), nameof(Selected), nameof(Hovered),
+                nameof(Active), nameof(CanMove), nameof(CanRestart), nameof(Turn), nameof(Status),
+                nameof(Blue), nameof(Coral) }) this.RaisePropertyChanged(property);
             Hint = session.Error.Length > 0 ? session.Error : Describe();
             if (!session.Connected) Disconnected?.Invoke();
         }
