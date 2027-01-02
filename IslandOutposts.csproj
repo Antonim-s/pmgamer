@@ -1,16 +1,19 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <LangVersion>8.0</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>1.1.0</Version>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <Version>1.2.0</Version>
     <AssemblyTitle>Островные форпосты</AssemblyTitle>
     <Product>Островные форпосты</Product>
     <Description>Пошаговая игра для двух игроков</Description>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ReactiveUI" Version="19.5.72" />
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Runtime.Serialization" />
     <Compile Remove="Checks\**\*.cs" />
   </ItemGroup>

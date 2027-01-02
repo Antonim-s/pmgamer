@@ -59,6 +59,31 @@ namespace IslandOutposts.Game
         public IReadOnlyList<Site> Sites { get; }
         public IReadOnlyList<(int First, int Second)> Routes { get; }
 
+        public IReadOnlyList<Fort> CreateForts() =>
+            Array.AsReadOnly(Sites.Select((site, id) => new Fort(id, site)).ToArray());
+
+        public bool MatchesSite(Fort fort)
+        {
+            if (fort.Id < 0 || fort.Id >= Sites.Count) return false;
+            Site site = Sites[fort.Id];
+            return fort.Name == site.Name && fort.Kind == site.Kind && fort.Position == site.Position;
+        }
+
+        public HashSet<int> VisibleSites(IReadOnlyList<Fort> forts, Player side)
+        {
+            var visible = new HashSet<int>(forts.Where(f => f.Owner == side).Select(f => f.Id));
+            // Обзор распространяется только от своих баз, а не от всех уже открытых.
+            foreach (var (a, b) in Routes)
+            {
+                if (forts[a].Owner == side) visible.Add(b);
+                if (forts[b].Owner == side) visible.Add(a);
+            }
+            return visible;
+        }
+
+        public IEnumerable<(int First, int Second)> RoutesWithin(ISet<int> visible) =>
+            Routes.Where(r => visible.Contains(r.First) && visible.Contains(r.Second));
+
         public bool AreConnected(int first, int second)
         {
             return Routes.Any(route =>

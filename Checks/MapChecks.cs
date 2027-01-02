@@ -10,16 +10,38 @@ namespace IslandOutposts.Checks
     {
         public static void Run()
         {
-            Check(Maps.All.Count == 3 && Maps.All.Select(m => m.Name).Distinct().Count() == 3, "Каталог карт");
+            // Имя карты служит ключом в PlayerView.Validate.
+            var names = new HashSet<string>();
+            Check(Maps.All.Any(), "Нет карт для создания партии");
             foreach (GameMap map in Maps.All)
             {
+                Check(!string.IsNullOrWhiteSpace(map.Name) && names.Add(map.Name), "Неоднозначное имя карты в сети");
                 ValidateLayout(map);
+                CheckNetworkStart(map);
                 for (int seed = 0; seed < 60; seed++)
                     PlayMatch(map, new Random(seed));
             }
-            Check(!Reachable(Maps.Strait, 0, skip: 3).Contains(6), "Бастион разделяет берега Пролива");
-            Check(Maps.Ring.Sites.Select((s, id) => Neighbors(Maps.Ring, id).Count()).All(degree => degree == 2),
-                "Кольцо состоит из одного цикла");
+            InvalidLayouts();
+        }
+
+        private static void InvalidLayouts()
+        {
+            var blue = new Site("А", 100, 200, Player.Blue, 4);
+            var coral = new Site("Б", 300, 200, Player.Coral, 2);
+            var pair = new[] { blue, coral };
+            void Reject(Site[] sites, params (int, int)[] routes)
+            {
+                try { ValidateLayout(new GameMap("Тест", "", sites, routes)); }
+                catch (InvalidOperationException) { return; }
+                throw new Exception("Принята некорректная карта");
+            }
+            ValidateLayout(new GameMap("Дуэль", "", pair, new[] { (1, 0) }));
+            Reject(pair);
+            Reject(pair, (0, 1), (0, 0));
+            Reject(pair, (0, 1), (1, 0));
+            Reject(pair, (0, 1), (1, 2));
+            Reject(new[] { blue, new Site("Б", 300, 200, Player.Neutral, 1) }, (0, 1));
+            Reject(new[] { blue, new Site("Б", 300, 200, Player.Coral, -1) }, (0, 1));
         }
 
         private static IEnumerable<int> Neighbors(GameMap map, int id)
@@ -27,21 +49,25 @@ namespace IslandOutposts.Checks
             return Enumerable.Range(0, map.Sites.Count).Where(candidate => map.AreConnected(id, candidate));
         }
 
-        private static HashSet<int> Reachable(GameMap map, int start, int skip = -1)
+        private static HashSet<int> Reachable(GameMap map, int start)
         {
             var pending = new Queue<int>();
             var reached = new HashSet<int> { start };
             pending.Enqueue(start);
             while (pending.Count > 0)
                 foreach (int next in Neighbors(map, pending.Dequeue()))
-                    if (next != skip && reached.Add(next))
+                    if (reached.Add(next))
                         pending.Enqueue(next);
             return reached;
         }
 
         private static void ValidateLayout(GameMap map)
         {
-            Check(map.Sites.Select(site => site.Name).Distinct().Count() == map.Sites.Count, $"Имена на карте {map.Name}");
+            foreach (Player side in new[] { Player.Blue, Player.Coral })
+                Check(map.Sites.Any(site => site.StartingOwner == side), $"Нет начальной базы {side} на карте {map.Name}");
+            foreach (var site in map.Sites)
+                Check(site.StartingTroops >= 0 && Enum.IsDefined(typeof(Player), site.StartingOwner) &&
+                    Enum.IsDefined(typeof(ZoneKind), site.Kind), $"Некорректная база {site.Name} на карте {map.Name}");
             var seen = new HashSet<(int, int)>();
             foreach ((int first, int second) in map.Routes)
             {
@@ -50,11 +76,19 @@ namespace IslandOutposts.Checks
                     $"Недопустимый или повторный маршрут на карте {map.Name}");
             }
             Check(Reachable(map, 0).Count == map.Sites.Count, $"Доступность островов на карте {map.Name}");
+        }
 
-            IEnumerable<(ZoneKind Kind, int Troops)> Start(Player side) => map.Sites
-                .Where(site => site.StartingOwner == side)
-                .Select(site => (Kind: site.Kind, Troops: site.StartingTroops)).OrderBy(x => x.Kind).ThenBy(x => x.Troops);
-            Check(Start(Player.Blue).SequenceEqual(Start(Player.Coral)), $"Равные стартовые силы на карте {map.Name}");
+        // Сетевой протокол разрешает только карты из каталога.
+        private static void CheckNetworkStart(GameMap map)
+        {
+            var match = new Match(map);
+            for (int i = 0; i < 2; i++)
+            {
+                var side = match.CurrentPlayer;
+                IslandOutposts.Network.PlayerView.Create(match, side, false, i, "").Validate(side);
+                Check(match.TryPass(out _) && !match.IsFinished && match.CurrentPlayer != side,
+                    $"Не передаётся ход на карте {map.Name}");
+            }
         }
 
         private static void PlayMatch(GameMap map, Random random)

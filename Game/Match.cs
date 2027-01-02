@@ -49,8 +49,7 @@ namespace IslandOutposts.Game
         public Match(GameMap? map = null)
         {
             Map = map ?? Maps.Archipelago;
-            Forts = Array.AsReadOnly(Map.Sites.Select((site, id) =>
-                new Fort(id, site)).ToArray());
+            Forts = Map.CreateForts();
             ReinforceCurrentPlayer();
         }
 
