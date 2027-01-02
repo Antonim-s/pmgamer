@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using IslandOutposts.Game;
@@ -49,7 +48,7 @@ namespace IslandOutposts.ViewModels
 
         private string Score(Player side) =>
             $"{Match.PlayerName(side)}  ·  {(View.Fog && side != View.Side ? "видно " : "")}" +
-            View.Forts.Count(f => f.Owner == side);
+            View.CountVisibleForts(side);
 
         private void Refresh()
         {

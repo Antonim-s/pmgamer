@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -44,22 +45,34 @@ namespace IslandOutposts.Network
         [DataMember(Name = "routes", IsRequired = true)] public Lane[] Routes { get; set; } = Array.Empty<Lane>();
         [DataMember(Name = "event", IsRequired = true)] public string LastEvent { get; set; } = "";
 
+        public int CountVisibleForts(Player side) => Forts.Count(f => f.Owner == side);
         public Fort? Find(int id) => Forts.FirstOrDefault(fort => fort.Id == id);
         public bool AreConnected(int a, int b) => Routes.Any(lane => lane.Connects(a, b));
 
         public static PlayerView Create(Match game, Player side, bool fog, int revision, string lastEvent)
         {
-            var owned = game.Forts.Where(f => f.Owner == side).Select(f => f.Id).ToArray();
-            var visible = game.Forts.Where(f => !fog || f.Owner == side || owned.Any(id => game.Map.AreConnected(id, f.Id)))
-                .Select(f => f.Copy()).ToArray();
-            var ids = new System.Collections.Generic.HashSet<int>(visible.Select(f => f.Id));
+            IEnumerable<Fort> forts = game.Forts;
+            IEnumerable<(int First, int Second)> routes = game.Map.Routes;
+            if (fog)
+            {
+                var visible = game.Map.VisibleSites(game.Forts, side);
+                forts = forts.Where(f => visible.Contains(f.Id));
+                routes = game.Map.RoutesWithin(visible);
+            }
+
             return new PlayerView
             {
-                MapName = game.Map.Name, Fog = fog, Side = side, CurrentPlayer = game.CurrentPlayer,
-                TurnNumber = game.TurnNumber, IsFinished = game.IsFinished, Winner = game.Winner,
-                Revision = revision, LastEvent = lastEvent, Forts = visible,
-                Routes = game.Map.Routes.Where(r => ids.Contains(r.First) && ids.Contains(r.Second))
-                    .Select(r => new Lane(r.First, r.Second)).ToArray()
+                MapName = game.Map.Name,
+                Fog = fog,
+                Side = side,
+                CurrentPlayer = game.CurrentPlayer,
+                TurnNumber = game.TurnNumber,
+                IsFinished = game.IsFinished,
+                Winner = game.Winner,
+                Revision = revision,
+                LastEvent = lastEvent,
+                Forts = forts.Select(f => f.Copy()).ToArray(),
+                Routes = routes.Select(r => new Lane(r.First, r.Second)).ToArray()
             };
         }
 
@@ -73,17 +86,16 @@ namespace IslandOutposts.Network
                 (!Fog && Forts.Length != map.Sites.Count) || Routes == null || Routes.Length > map.Routes.Count)
                 throw new InvalidDataException("Сервер прислал некорректное состояние партии.");
 
+            var ids = new HashSet<int>();
             foreach (Fort fort in Forts)
             {
-                if (fort == null || fort.Id < 0 || fort.Id >= map.Sites.Count || fort.Troops < 0 || fort.Troops > 4096 ||
+                if (fort == null || !ids.Add(fort.Id) || fort.Troops < 0 || fort.Troops > 4096 ||
                     !Enum.IsDefined(typeof(Player), fort.Owner))
                     throw new InvalidDataException("Некорректная база в сообщении сервера.");
-                Site site = map.Sites[fort.Id];
-                if (fort.Name != site.Name || fort.Kind != site.Kind || fort.Position != site.Position)
+                if (!map.MatchesSite(fort))
                     throw new InvalidDataException("Схемы карты на компьютерах различаются.");
             }
-            if (Forts.Select(f => f.Id).Distinct().Count() != Forts.Length ||
-                Routes.Any(r => r == null || Find(r.A) == null || Find(r.B) == null || !map.AreConnected(r.A, r.B)))
+            if (Routes.Any(r => r == null || !ids.Contains(r.A) || !ids.Contains(r.B) || !map.AreConnected(r.A, r.B)))
                 throw new InvalidDataException("Некорректные маршруты в сообщении сервера.");
         }
     }

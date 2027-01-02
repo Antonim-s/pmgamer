@@ -107,23 +107,24 @@ namespace IslandOutposts.Network
 
         private async Task ApplyOnHostAsync(Player side, Packet command)
         {
+            var host = authority ?? throw new InvalidOperationException("Обработать команду может только ведущий.");
             await hostLock.WaitAsync();
             try
             {
                 if (!Connected) return;
-                string? why = await Task.Run(() => authority!.Apply(side, command));
+                string? why = await Task.Run(() => host.Apply(side, command));
                 if (!Connected) return;
                 if (why != null)
                 {
                     if (side == Player.Blue)
                         Error = why;
                     else
-                        await peer.SendAsync(new Packet { Type = "error", Text = why, State = authority.ViewFor(Player.Coral) });
+                        await peer.SendAsync(new Packet { Type = "error", Text = why, State = host.ViewFor(Player.Coral) });
                     return;
                 }
-                View = authority.ViewFor(Player.Blue);
+                View = host.ViewFor(Player.Blue);
                 Error = "";
-                await peer.SendAsync(new Packet { Type = "state", State = authority.ViewFor(Player.Coral) });
+                await peer.SendAsync(new Packet { Type = "state", State = host.ViewFor(Player.Coral) });
                 if (Connected) Changed?.Invoke();
             }
             finally { hostLock.Release(); }
