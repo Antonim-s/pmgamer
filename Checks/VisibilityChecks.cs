@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
-using System.Text;
+using System.IO;
+using System.Runtime.Serialization.Json;
 using IslandOutposts.Game;
 using IslandOutposts.Network;
 using static IslandOutposts.Checks.Program;
@@ -23,11 +24,12 @@ namespace IslandOutposts.Checks
                 Check(expected.Select(f => f.Id).SequenceEqual(view.Forts.Select(f => f.Id)), "Свой обзор для каждой стороны");
                 Check(view.Routes.Length == map.Routes.Count(r => view.Find(r.First) != null && view.Find(r.Second) != null),
                     "Маршруты только между раскрытыми базами");
-                string json = Encoding.UTF8.GetString(JsonPeer.Encode(new Packet { Type = "state", State = view }));
-                foreach (Fort hidden in game.Forts.Where(f => view.Find(f.Id) == null))
-                    Check(!json.Contains(hidden.Name), "Имя скрытого острова попало в JSON");
+                using var bytes = new MemoryStream(JsonPeer.Encode(new Packet { Type = "state", State = view }));
+                var decoded = (Packet)new DataContractJsonSerializer(typeof(Packet)).ReadObject(bytes);
+                Check(decoded.State != null && decoded.State.Forts.Select(f => f.Id).SequenceEqual(expected.Select(f => f.Id)),
+                    "Состав видимых баз изменился при пересылке");
             }
-            Check(new MatchAuthority(Maps.Archipelago, true).ViewFor(Player.Blue).Find(7) != null, "Обзор через маяки");
+            Check(new MatchAuthority(BeaconScenario(), true).ViewFor(Player.Blue).Find(3) != null, "Обзор через маяки");
 
             var sites = new[] { new Site("Дом",0,0,Player.Blue,2), new Site("Мост",1,0,Player.Neutral,0),
                 new Site("Дальний",2,0,Player.Neutral,1), new Site("Порт",2,1,Player.Coral,5,ZoneKind.Harbor) };

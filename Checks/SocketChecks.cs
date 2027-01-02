@@ -23,8 +23,41 @@ namespace IslandOutposts.Checks
                 foreach (bool fog in new[] { false, true })
                     await TwoProcesses(map, fog, useStreams);
             if (!useStreams) await Framing();
-            Console.WriteLine(useStreams ? "Шесть сетевых сценариев проверены через каналы двух процессов (без TCP)." :
-                "Шесть сетевых сценариев проверены через TCP между двумя процессами.");
+            string transport = useStreams ? "каналы процессов" : "TCP";
+            Console.WriteLine($"Проверено сетевых сценариев ({transport}) — {Maps.All.Count * 2}.");
+        }
+
+        // Берём любое безопасное направление. Партия должна дойти до лимита
+        // даже на карте с одной базой у каждой стороны и без нейтральных зон.
+        private static Lane? Opening(PlayerView view)
+        {
+            foreach (var edge in view.Routes.OrderBy(e => view.Find(e.A)!.Owner == view.Find(e.B)!.Owner ? 1 : 0))
+            foreach (var move in new[] { edge, new Lane(edge.B, edge.A) })
+            {
+                var source = view.Find(move.A)!;
+                var target = view.Find(move.B)!;
+                if (source.Owner == view.Side && source.DetachmentSize > 0 &&
+                    (target.Owner == Player.Neutral || target.Owner == view.Side)) return move;
+            }
+            return null;
+        }
+
+        private static Task FirstAction(NetworkSession game)
+        {
+            var move = Opening(game.View);
+            return move == null ? game.SubmitAsync("pass") : game.SubmitAsync("move", move.A, move.B);
+        }
+
+        private static Player? ExpectedWinner(GameMap map, bool fog)
+        {
+            var reference = new Match(map);
+            for (int i = 0; i < Match.TurnLimit; i++)
+            {
+                var move = i < 2 ? Opening(PlayerView.Create(reference, reference.CurrentPlayer, fog, i, "")) : null;
+                bool ok = move == null ? reference.TryPass(out _) : reference.TrySend(move.A, move.B, out _);
+                Check(ok, "Ошибка эталонной партии");
+            }
+            return reference.Winner;
         }
 
         private sealed class ChunkStream : MemoryStream
@@ -121,7 +154,7 @@ namespace IslandOutposts.Checks
             bool useStreams = host == null;
             string role = useStreams ? "--stream-peer" : "--socket-peer";
             var info = new ProcessStartInfo(typeof(Program).Assembly.Location,
-                $"{role} {port} {map.Name} {(fog ? 1 : 0)}")
+                $"{role} {port} \"{map.Name}\" {(fog ? 1 : 0)}")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
                 RedirectStandardInput = useStreams, RedirectStandardOutput = useStreams
@@ -136,20 +169,17 @@ namespace IslandOutposts.Checks
                 using var game = await start;
                 Task reading = game.ReadUntilClosedAsync();
                 Check(game.IsHost && game.CanMove && game.View.Side == Player.Blue, "Роль ведущего");
-                Lane opening = game.View.Routes.First(r =>
-                    game.View.Find(r.A)!.Owner == Player.Blue && game.View.Find(r.B)!.Owner == Player.Neutral &&
-                    MovePreview.Calculate(game.View.Find(r.A)!, game.View.Find(r.B)!).OwnerAfter == Player.Blue);
-                await game.SubmitAsync("move", opening.A, opening.B);
-                for (int turn = 3; turn <= 39; turn += 2)
+                await FirstAction(game);
+                for (int turn = 3; turn <= Match.TurnLimit; turn += 2)
                 {
                     await WaitFor(() => game.CanMove || !game.Connected, "Ход гостя");
                     Check(game.CanMove && game.View.TurnNumber == turn, "Согласование номера хода");
                     await game.SubmitAsync("pass");
                 }
                 await WaitFor(() => game.View.IsFinished || !game.Connected, "Исход партии");
-                Check(game.View.Winner == Player.Blue && game.View.Revision == 40, "Победа ведущего");
+                Check(game.View.Winner == ExpectedWinner(map, fog) && game.View.Revision == Match.TurnLimit, "Итог на сервере");
                 await game.SubmitAsync("rematch");
-                Check(game.View.TurnNumber == 1 && game.View.Revision == 41, "Реванш");
+                Check(game.View.TurnNumber == 1 && game.View.Revision == Match.TurnLimit + 1, "Реванш");
                 await WaitFor(() => reading.IsCompleted, "Обнаружение отключения гостя");
                 await reading;
                 Check(!game.Connected && !game.CanMove, "Разорванную партию нельзя продолжить");
@@ -172,15 +202,16 @@ namespace IslandOutposts.Checks
             Check(!game.CanMove && !game.IsHost && game.View.MapName == map && game.View.Fog == fog, "Настройки пришли от ведущего");
             await game.SubmitAsync("pass");
             Check(game.View.Revision == 0 && !game.Pending, "Гость не может ходить за ведущего");
-            int sawWin = 0;
+            var expected = ExpectedWinner(Maps.All.Single(m => m.Name == map), fog);
+            int sawResult = 0;
             game.Changed += () =>
             {
                 var snapshot = game.View;
-                if (snapshot.IsFinished && snapshot.Winner == Player.Blue && snapshot.Revision == 40)
-                    Interlocked.Exchange(ref sawWin, 1);
+                if (snapshot.IsFinished && snapshot.Winner == expected && snapshot.Revision == Match.TurnLimit)
+                    Interlocked.Exchange(ref sawResult, 1);
             };
             Task reading = game.ReadUntilClosedAsync();
-            for (int turn = 2; turn <= 40; turn += 2)
+            for (int turn = 2; turn <= Match.TurnLimit; turn += 2)
             {
                 await WaitFor(() => game.CanMove || !game.Connected, "Ход ведущего");
                 Check(game.CanMove && game.View.TurnNumber == turn, "Синхронизация гостя");
@@ -191,15 +222,13 @@ namespace IslandOutposts.Checks
                     await WaitFor(() => !game.Pending, "Ответ на неверный ход");
                     Check(game.CanMove && game.Error.Length > 0 && game.View.Revision == 1,
                         "Ведущий отклоняет неверный ход и сохраняет очередь гостя");
-                    Lane friendly = game.View.Routes.First(r => game.View.Find(r.A)!.Owner == Player.Coral &&
-                        game.View.Find(r.B)!.Owner == Player.Coral);
-                    await game.SubmitAsync("move", friendly.A, friendly.B);
+                    await FirstAction(game);
                 }
                 else await game.SubmitAsync("pass");
             }
-            await WaitFor(() => game.View.Revision >= 41 || !game.Connected, "Получение реванша");
-            Check(Volatile.Read(ref sawWin) == 1, "Гость получил результат партии перед реваншем");
-            Check(game.View.Revision == 41 && game.View.TurnNumber == 1 && game.View.Side == Player.Coral, "Та же сторона после реванша");
+            await WaitFor(() => game.View.Revision >= Match.TurnLimit + 1 || !game.Connected, "Получение реванша");
+            Check(Volatile.Read(ref sawResult) == 1, "Гость получил результат партии перед реваншем");
+            Check(game.View.Revision == Match.TurnLimit + 1 && game.View.TurnNumber == 1 && game.View.Side == Player.Coral, "Та же сторона после реванша");
             game.Dispose();
             if (!useStreams) await reading;
         }

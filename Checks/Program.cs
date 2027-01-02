@@ -101,17 +101,25 @@ namespace IslandOutposts.Checks
                 string.Join(" ", game.Forts.Select(f => $"{f.Owner}:{f.Troops}"));
         }
 
+        internal static GameMap BeaconScenario() => new GameMap("Маяки", "", new[]
+        {
+            new Site("А", 100, 200, Player.Blue, 7, ZoneKind.Beacon),
+            new Site("Б", 300, 200, Player.Neutral, 2),
+            new Site("В", 500, 200, Player.Neutral, 1),
+            new Site("Г", 700, 200, Player.Coral, 7, ZoneKind.Beacon)
+        }, new[] { (0, 1), (1, 2), (2, 3) });
+
         private static void BeaconAndInvalidMoves()
         {
-            var game = new Match();
-            Check(game.Map.AreConnected(0, 7) && game.Map.AreConnected(7, 0), "Маршрут между маяками");
+            var game = new Match(BeaconScenario());
+            Check(game.Map.AreConnected(0, 3) && game.Map.AreConnected(3, 0), "Маршрут между маяками");
             string before = State(game);
-            foreach (var request in new[] { (0, 0), (0, 6), (0, -1), (7, 0), (2, 0), (99, 0) })
+            foreach (var request in new[] { (0, 0), (0, 2), (0, -1), (3, 0), (1, 0), (99, 0) })
             {
                 Check(!game.TrySend(request.Item1, request.Item2, out string why) && why.Length > 0 &&
                     State(game) == before, "Недопустимый ход изменил партию");
             }
-            Check(game.TrySend(0, 7, out _) && game.Forts[7].Troops == 4, "Атака по маршруту маяков");
+            Check(game.TrySend(0, 3, out _) && game.Forts[3].Troops == 4, "Атака по маршруту маяков");
         }
 
         private static void Endings()
@@ -121,12 +129,12 @@ namespace IslandOutposts.Checks
             var game = new Match(duel);
             Check(game.TrySend(0, 1, out _) && game.IsFinished && game.Winner == Player.Blue, "Захват последней базы");
             Check(!game.TrySend(0, 1, out _) && !game.TryPass(out _), "Блокировка после завершения");
-            game = new Match();
-            while (game.TryPass(out _)) { }
-            Check(game.TurnNumber == Match.TurnLimit && game.Winner == null, "Ничья после 40 ходов");
-            game = new Match();
-            game.TrySend(0, 2, out _);
-            while (game.TryPass(out _)) { }
+            game = new Match(BeaconScenario());
+            for (int i = 0; i < Match.TurnLimit && !game.IsFinished; i++) game.TryPass(out _);
+            Check(game.IsFinished && game.TurnNumber == Match.TurnLimit && game.Winner == null, "Ничья по лимиту");
+            game = new Match(BeaconScenario());
+            Check(game.TrySend(0, 1, out _), "Захват нейтральной базы");
+            for (int i = 0; i < Match.TurnLimit && !game.IsFinished; i++) game.TryPass(out _);
             Check(game.Winner == Player.Blue, "Победа по числу баз");
         }
     }
